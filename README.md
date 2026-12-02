@@ -6,8 +6,9 @@
 ![Arduino](https://img.shields.io/badge/Arduino-C%2B%2B-00979D?logo=arduino&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white)
 
-Final project for the Edge Computing for Machine Learning course at Åbo Akademi University (2025), done together
-with Alexis Gbeckor-Kove. It has two small neural networks running on an Arduino Nano 33 BLE Sense:
+This is our final project for the Edge Computing for Machine Learning course at Åbo Akademi University (2025),
+done together with Alexis Gbeckor-Kove. We trained two small neural networks and ran them on an Arduino Nano 33
+BLE Sense:
 
 1. A keyword spotting model that listens through the board's microphone and recognises "Accra" and "Las Vegas".
 2. An image classifier that recognises rock, paper and scissors from an OV7670 camera.
@@ -41,8 +42,8 @@ with noise and time masking as augmentation. The int8 version is the one running
 explorer in Edge Impulse helped find clips that were labelled wrong or had too much silence, which were then fixed
 or removed.
 
-The first version used a 1 second window and only got 68.2% test accuracy, because the sentence is longer than a
-second. Moving to a 2.5 second window and some more tuning brought it up to 90.1% test accuracy with the int8 model.
+Our first version used a 1 second window and only got 68.2% test accuracy, because the sentence is longer than a
+second. We moved to a 2.5 second window and kept tuning, which brought it up to 90.1% test accuracy with the int8 model.
 
 On the board the microphone is set to 16 kHz with `PDM.begin(1, 16000)` to match the training audio. Here is what
 the board printed during testing:
@@ -72,13 +73,13 @@ Three kinds of post-training quantization:
 | Int8 with float input and output | 0.903 | 17.1 KB |
 | Full int8 | 0.903 | 17.1 KB |
 
-Full int8 is the one on the board. Dynamic range scored a bit higher, but it keeps the activations in float. With
+We went with full int8 on the board. Dynamic range scored a bit higher, but it keeps the activations in float. With
 full int8 the whole model runs on integers, including the input and output, so the camera pixels can go straight
 into the model as uint8.
 
 The [Arduino sketch](gesture-recognition/rock_paper/rock_paper.ino) waits for `c` in the serial monitor. Then it
 takes a picture, converts it to grayscale, shrinks it to 32×32 and runs the model. It also prints the image over
-serial, which made it possible to check in the notebook what the model was actually seeing.
+serial, which we used in the notebook to check what the model was actually seeing.
 
 ### What could be improved
 

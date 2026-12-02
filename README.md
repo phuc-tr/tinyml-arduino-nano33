@@ -6,9 +6,8 @@
 ![Arduino](https://img.shields.io/badge/Arduino-C%2B%2B-00979D?logo=arduino&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white)
 
-This is our final project for the Edge Computing for Machine Learning course at Åbo Akademi University in 2025.
-I did it together with Alexis Gbeckor-Kove. We trained two small neural networks and ran them on an Arduino
-Nano 33 BLE Sense:
+Final project for the Edge Computing for Machine Learning course at Åbo Akademi University (2025), done together
+with Alexis Gbeckor-Kove. It has two small neural networks running on an Arduino Nano 33 BLE Sense:
 
 1. A keyword spotting model that listens through the board's microphone and recognises "Accra" and "Las Vegas".
 2. An image classifier that recognises rock, paper and scissors from an OV7670 camera.
@@ -32,21 +31,21 @@ The full report is in [docs/EdgeML25-project-report.pdf](docs/EdgeML25-project-r
 
 ## Keyword spotting
 
-We built this model in Edge Impulse. We recorded ourselves saying "What is the weather in Accra" and "What is the
-weather in Las Vegas" at different speeds and pitches, and added 80 clips made with Google Text-to-Speech and
-TTSMaker. For the noise class we recorded silence, a classroom and some gibberish. In total we had about 5 minutes
-of audio. We split the data into train and test by hand so that every source was in both sets.
+This model was built in Edge Impulse. The dataset has recordings of "What is the weather in Accra" and "What is the
+weather in Las Vegas" in our own voices at different speeds and pitches, plus 80 clips made with Google
+Text-to-Speech and TTSMaker. The noise class has silence, a classroom and some gibberish. In total there was about
+5 minutes of audio, split into train and test by hand so that every source is in both sets.
 
-The model uses MFCC features (13 coefficients, 20 ms frames and 32 filters) and a 1D CNN. We trained it for 100
-epochs with noise and time masking as augmentation, and used the int8 version on the board. We also used the
-feature explorer in Edge Impulse to find clips that were labelled wrong or had too much silence, and fixed or
-removed them.
+The model uses MFCC features (13 coefficients, 20 ms frames and 32 filters) and a 1D CNN, trained for 100 epochs
+with noise and time masking as augmentation. The int8 version is the one running on the board. The feature
+explorer in Edge Impulse helped find clips that were labelled wrong or had too much silence, which were then fixed
+or removed.
 
-Our first version used a 1 second window and only got 68.2% test accuracy, because the sentence is longer than a
-second. We changed the window to 2.5 seconds, kept tuning, and ended up at 90.1% test accuracy with the int8 model.
+The first version used a 1 second window and only got 68.2% test accuracy, because the sentence is longer than a
+second. Moving to a 2.5 second window and some more tuning brought it up to 90.1% test accuracy with the int8 model.
 
-On the board we set the microphone to 16 kHz with `PDM.begin(1, 16000)` to match the training audio. This is what the
-board printed while we were testing it:
+On the board the microphone is set to 16 kHz with `PDM.begin(1, 16000)` to match the training audio. Here is what
+the board printed during testing:
 
 <p align="center">
   <img src="docs/images/kws-live-predictions.png" width="620" alt="Serial monitor showing the predictions from the board">
@@ -54,17 +53,17 @@ board printed while we were testing it:
 
 ## Rock, paper, scissors
 
-We trained a small CNN in Keras on the `rock_paper_scissors` dataset from TensorFlow Datasets, with the images
-resized to 32×32 grayscale. It got 89.8% test accuracy and was 69.9 KB. Then we tried to make it smaller.
+The model is a small CNN in Keras, trained on the `rock_paper_scissors` dataset from TensorFlow Datasets with the
+images resized to 32×32 grayscale. It got 89.8% test accuracy and was 69.9 KB, so the next step was making it smaller.
 
-First we tried pruning with a PolynomialDecay schedule, on the whole model and on the conv layers only:
+Pruning with a PolynomialDecay schedule, on the whole model and on the conv layers only:
 
 | Pruned layers | Sparsity 0.3 | 0.5 | 0.8 |
 |---|---|---|---|
 | Whole model | 0.914 | 0.909 | 0.893 |
 | Conv layers only | 0.911 | 0.914 | 0.903 |
 
-Then we tried three kinds of post-training quantization:
+Three kinds of post-training quantization:
 
 | Method | Test accuracy | Size |
 |---|---|---|
@@ -73,24 +72,24 @@ Then we tried three kinds of post-training quantization:
 | Int8 with float input and output | 0.903 | 17.1 KB |
 | Full int8 | 0.903 | 17.1 KB |
 
-We used full int8 on the board. Dynamic range scored a bit higher, but it keeps the activations in float. With full
-int8 the whole model runs on integers, including the input and output, so the camera pixels can go straight into
-the model as uint8.
+Full int8 is the one on the board. Dynamic range scored a bit higher, but it keeps the activations in float. With
+full int8 the whole model runs on integers, including the input and output, so the camera pixels can go straight
+into the model as uint8.
 
-The [Arduino sketch](gesture-recognition/rock_paper/rock_paper.ino) waits for you to send `c` in the serial
-monitor. Then it takes a picture, converts it to grayscale, shrinks it to 32×32 and runs the model. It also prints
-the image over serial, which we used in the notebook to check what the model was actually seeing.
+The [Arduino sketch](gesture-recognition/rock_paper/rock_paper.ino) waits for `c` in the serial monitor. Then it
+takes a picture, converts it to grayscale, shrinks it to 32×32 and runs the model. It also prints the image over
+serial, which made it possible to check in the notebook what the model was actually seeing.
 
-### What we would improve
+### What could be improved
 
 - Pruning didn't make the saved model smaller, because the pruned weights are still stored as zeros, so the size
-  reduction came from quantization. We also noticed that the deployed model was quantized from the original model.
-  Next time we would quantize the pruned model and compress it.
+  reduction came from quantization. The deployed model was also quantized from the original model. A better
+  approach would be to quantize the pruned model and compress it.
 - The sketch shrinks the image by picking every 5th pixel across and every 4th pixel down, which also crops it to
-  160×128. In training we used `tf.image.resize` on the whole image. Using the same resize method on the board
-  should make the predictions more reliable.
-- The training images are rendered hands on a white background, and they look quite different from our camera
-  pictures. Adding some of our own camera pictures to the training data would probably help a lot.
+  160×128. Training used `tf.image.resize` on the whole image. Using the same resize method on the board should
+  make the predictions more reliable.
+- The training images are rendered hands on a white background, and they look quite different from the camera
+  pictures. Adding some real camera pictures to the training data would probably help a lot.
 
 ## Repo layout
 
@@ -99,7 +98,7 @@ keyword-spotting/
   nano_ble33_sense_microphone_continuous/   Sketch that runs the Edge Impulse model on the microphone
 gesture-recognition/
   train_prune_quantize.ipynb                Training, pruning and quantization (Colab)
-  model_full_int_quant.tflite               The int8 model we used
+  model_full_int_quant.tflite               The int8 model used on the board
   rock_paper/                               Arduino sketch, model.h (the model as a C array) and image.h (a test image)
   tools/convert_image_to_uint.py            Turns a PNG into a 32×32 C array for testing without the camera
 docs/                                       Report and images
@@ -110,13 +109,13 @@ docs/                                       Report and images
 You need an Arduino Nano 33 BLE Sense and, for the second project, an OV7670 camera wired as shown in the
 [Arduino_OV767X](https://github.com/arduino-libraries/Arduino_OV767X) docs.
 
-For keyword spotting, open our public [Edge Impulse project](https://studio.edgeimpulse.com/public/653225/live),
+For keyword spotting, open the public [Edge Impulse project](https://studio.edgeimpulse.com/public/653225/live),
 clone it and export it as an Arduino library. Add the ZIP in the Arduino IDE with Sketch → Include Library →
 Add .ZIP Library, then upload the sketch in `keyword-spotting/`.
 
 For rock, paper, scissors, install the `Arduino_TensorFlowLite` and `Arduino_OV767X` libraries, upload
-`gesture-recognition/rock_paper/`, open the serial monitor at 9600 baud and send `c`. If you retrain the model, you
-can make a new header with:
+`gesture-recognition/rock_paper/`, open the serial monitor at 9600 baud and send `c`. After retraining, a new
+header can be made with:
 
 ```bash
 xxd -i model_full_int_quant.tflite > rock_paper/model.h   # then rename the array to `model`

@@ -1,0 +1,24 @@
+# Credentials - never commit these
+arduino_secrets.h
+*.pem
+*.pem.key
+*.pem.crt
+*.key
+*.crt
+*.csr
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.theia/
+
+# Notebook / ML artefacts
+.ipynb_checkpoints/
+*.h5

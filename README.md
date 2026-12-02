@@ -1,4 +1,4 @@
-# TinyML on a microcontroller: keyword spotting and gesture recognition on Arduino Nano 33 BLE Sense
+# TinyML on Arduino Nano 33 BLE Sense
 
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-Keras-FF6F00?logo=tensorflow&logoColor=white)
 ![TFLite Micro](https://img.shields.io/badge/TensorFlow%20Lite-Micro-FF6F00?logo=tensorflow&logoColor=white)
@@ -6,131 +6,130 @@
 ![Arduino](https://img.shields.io/badge/Arduino-C%2B%2B-00979D?logo=arduino&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white)
 
-Two neural networks trained, compressed and deployed on an **nRF52840 microcontroller (64 MHz Cortex-M4, 256 KB RAM, 1 MB flash)**,
-with no cloud, no OS and no floating-point inference:
+This is our final project for the Edge Computing for Machine Learning course at Åbo Akademi University in 2025.
+I did it together with Alexis Gbeckor-Kove. We trained two small neural networks and ran them on an Arduino
+Nano 33 BLE Sense:
 
-1. **Keyword spotting:** recognises the spoken words *"Accra"* and *"Las Vegas"* from the on-board microphone, in real time.
-2. **Gesture recognition:** classifies rock / paper / scissors from an OV7670 camera, using a CNN that int8
-   quantization made 4× smaller.
+1. A keyword spotting model that listens through the board's microphone and recognises "Accra" and "Las Vegas".
+2. An image classifier that recognises rock, paper and scissors from an OV7670 camera.
 
-> Final project for *Edge Computing for Machine Learning* at Åbo Akademi University (2025), by a team of two.
-> Full write-up: [project report (PDF)](docs/EdgeML25-project-report.pdf).
+The full report is in [docs/EdgeML25-project-report.pdf](docs/EdgeML25-project-report.pdf).
 
 ## Results
 
-| | Keyword spotting | Gesture recognition |
+| | Keyword spotting | Rock, paper, scissors |
 |---|---|---|
-| Input | 2.5 s audio window, on-board PDM microphone | 176×144 camera frame → 32×32 grayscale |
-| Model | MFCC features + 1D CNN (Edge Impulse) | 3-layer CNN (Keras) → TFLite Micro |
-| Accuracy | **96.6 %** validation · **90.1 %** test (int8) | **90.3 %** test (full int8), baseline float 89.8 % |
-| Model footprint | 14.5 KB RAM · 50.4 KB flash | **17.1 KB** (from 69.9 KB float) · 16 KB tensor arena |
-| Latency on device | 176 ms feature extraction + **15 ms** inference | - |
-| Data | 5 min 14 s of audio we collected ourselves | TFDS `rock_paper_scissors` (2,520 images, 90/10 train/val split) |
+| Input | 2.5 s of audio from the microphone | Camera image shrunk to 32×32 grayscale |
+| Model | MFCC features and a 1D CNN, made in Edge Impulse | Small CNN in Keras, run with TensorFlow Lite Micro |
+| Accuracy | 96.6% validation, 90.1% test (int8) | 90.3% test (int8), 89.8% before quantization |
+| Size | 14.5 KB RAM and 50.4 KB flash | 17.1 KB, down from 69.9 KB |
+| Time on the board | About 176 ms for the features and 15 ms for the model | |
 
 <p align="center">
-  <img src="docs/images/rps-capture-pipeline.png" width="760" alt="Camera frame, the 32x32 grayscale image the model sees, and the on-device prediction">
-  <br><em>Gesture pipeline on the device: camera frame → 32×32 grayscale input → int8 inference (Paper: 171/255).</em>
+  <img src="docs/images/rps-capture-pipeline.png" width="760" alt="Camera picture, the 32x32 grayscale image the model gets, and the prediction on the board">
+  <br><em>The camera picture, the 32×32 image the model gets, and the prediction printed by the board.</em>
 </p>
 
-## 1. Keyword spotting with Edge Impulse
+## Keyword spotting
 
-**Pipeline:** data collection → MFCC → 1D CNN → int8 quantization → EON-compiled Arduino library → continuous on-device inference.
+We built this model in Edge Impulse. We recorded ourselves saying "What is the weather in Accra" and "What is the
+weather in Las Vegas" at different speeds and pitches, and added 80 clips made with Google Text-to-Speech and
+TTSMaker. For the noise class we recorded silence, a classroom and some gibberish. In total we had about 5 minutes
+of audio. We split the data into train and test by hand so that every source was in both sets.
 
-- **Building the dataset ourselves.** We recorded our own voices at different speeds and pitches, added 80
-  text-to-speech samples (Google TTS and TTSMaker) for speaker variety, and recorded a *Noise* class
-  (silence, classroom, gibberish). The train/test split was done **by hand**, so every source (our voices, each TTS engine, each noise type)
-  appears in both sets.
-- **Features:** 13 MFCC coefficients, 20 ms frames, 32 mel filters, 256-point FFT. The feature explorer was used
-  to find mislabelled or untrimmed clips, which we re-labelled or dropped.
-- **Training:** 100 epochs, lr 0.001, batch 32, with *add noise* (high) and *mask time bands* (low) augmentation.
-- **The window size mattered more than the model.** With a 1 s window, test accuracy was only **68.2 %**. The phrase
-  "What is the weather in Las Vegas" doesn't fit in one second. Moving to a 2.5 s window, plus further tuning,
-  brought it to **90 %**.
-- **Deployment detail:** we initialised the microphone with `PDM.begin(1, 16000)` so its sample rate matches
-  the 16 kHz training audio.
+The model uses MFCC features (13 coefficients, 20 ms frames and 32 filters) and a 1D CNN. We trained it for 100
+epochs with noise and time masking as augmentation, and used the int8 version on the board. We also used the
+feature explorer in Edge Impulse to find clips that were labelled wrong or had too much silence, and fixed or
+removed them.
+
+Our first version used a 1 second window and only got 68.2% test accuracy, because the sentence is longer than a
+second. We changed the window to 2.5 seconds, kept tuning, and ended up at 90.1% test accuracy with the int8 model.
+
+On the board we set the microphone to 16 kHz with `PDM.begin(1, 16000)` to match the training audio. This is what the
+board printed while we were testing it:
 
 <p align="center">
-  <img src="docs/images/kws-live-predictions.png" width="620" alt="Serial monitor showing live keyword predictions">
+  <img src="docs/images/kws-live-predictions.png" width="620" alt="Serial monitor showing the predictions from the board">
 </p>
 
-## 2. Gesture recognition with TensorFlow Lite Micro
+## Rock, paper, scissors
 
-**Pipeline:** Keras CNN → pruning experiments → post-training quantization → `.tflite` → C array (`xxd -i`) → Arduino sketch with camera capture.
+We trained a small CNN in Keras on the `rock_paper_scissors` dataset from TensorFlow Datasets, with the images
+resized to 32×32 grayscale. It got 89.8% test accuracy and was 69.9 KB. Then we tried to make it smaller.
 
-**Pruning** (`PolynomialDecay` schedule, `tensorflow_model_optimization`):
+First we tried pruning with a PolynomialDecay schedule, on the whole model and on the conv layers only:
 
 | Pruned layers | Sparsity 0.3 | 0.5 | 0.8 |
 |---|---|---|---|
 | Whole model | 0.914 | 0.909 | 0.893 |
 | Conv layers only | 0.911 | 0.914 | 0.903 |
 
-**Post-training quantization:**
+Then we tried three kinds of post-training quantization:
 
-| Method | Test acc. | Size | Runs on integer-only hardware? |
-|---|---|---|---|
-| Float baseline | 0.898 | 69.9 KB | - |
-| Dynamic range | 0.911 | 15.5 KB | ✗ (activations stay float) |
-| Int8, float I/O | 0.903 | 17.1 KB | partially |
-| **Full int8 (uint8 I/O)** | **0.903** | **17.1 KB** | ✓ **deployed** |
+| Method | Test accuracy | Size |
+|---|---|---|
+| Original float model | 0.898 | 69.9 KB |
+| Dynamic range | 0.911 | 15.5 KB |
+| Int8 with float input and output | 0.903 | 17.1 KB |
+| Full int8 | 0.903 | 17.1 KB |
 
-We deployed **full integer** quantization even though dynamic range scored slightly higher: dynamic range keeps
-activations in float, while full int8 runs the whole graph, including input and output, in integer arithmetic.
-That is the format optimised MCU kernels (CMSIS-NN) and integer-only NPUs expect, and it avoids converting
-camera bytes to float on the device.
+We used full int8 on the board. Dynamic range scored a bit higher, but it keeps the activations in float. With full
+int8 the whole model runs on integers, including the input and output, so the camera pixels can go straight into
+the model as uint8.
 
-**On the device** ([`rock_paper.ino`](gesture-recognition/rock_paper/rock_paper.ino)): on a `c` keypress the
-sketch captures a QCIF RGB565 frame, converts it to grayscale, downsamples it to 32×32, writes it straight into
-the uint8 input tensor and runs inference in a 16 KB tensor arena. For debugging, it also streams the
-processed frame over serial so we could view in the notebook exactly what the model saw.
+The [Arduino sketch](gesture-recognition/rock_paper/rock_paper.ino) waits for you to send `c` in the serial
+monitor. Then it takes a picture, converts it to grayscale, shrinks it to 32×32 and runs the model. It also prints
+the image over serial, which we used in the notebook to check what the model was actually seeing.
 
-### What I'd do next
+### What we would improve
 
-- **Shrink the model further with pruning.** Unstructured pruning zeroes weights but doesn't shrink a dense `.h5`
-  or `.tflite` file (both stayed 69.9 KB). The 4× reduction came from quantization. To also get the size benefit
-  of pruning: strip the pruning wrappers, quantize the *pruned* model, and compress (or use structured pruning).
-- **Make on-device preprocessing match training.** Training used `tf.image.resize` (bilinear) on the whole
-  image; the sketch uses stride sampling, which crops the frame to 160×128. Matching the resize method and
-  aspect ratio would reduce the train/serve skew.
-- **Close the domain gap.** The training set is rendered hands on a white background. Fine-tuning on a few hundred
-  OV7670 captures would help more than any further architecture change.
+- Pruning didn't make the saved model smaller, because the pruned weights are still stored as zeros, so the size
+  reduction came from quantization. We also noticed that the deployed model was quantized from the original model.
+  Next time we would quantize the pruned model and compress it.
+- The sketch shrinks the image by picking every 5th pixel across and every 4th pixel down, which also crops it to
+  160×128. In training we used `tf.image.resize` on the whole image. Using the same resize method on the board
+  should make the predictions more reliable.
+- The training images are rendered hands on a white background, and they look quite different from our camera
+  pictures. Adding some of our own camera pictures to the training data would probably help a lot.
 
-## Repository layout
+## Repo layout
 
 ```
 keyword-spotting/
-  nano_ble33_sense_microphone_continuous/   Continuous-inference sketch (Edge Impulse SDK)
+  nano_ble33_sense_microphone_continuous/   Sketch that runs the Edge Impulse model on the microphone
 gesture-recognition/
-  train_prune_quantize.ipynb                Training, pruning and quantization experiments (Colab)
-  model_full_int_quant.tflite               Deployed int8 model
-  rock_paper/                               Arduino sketch + model.h (model as C array) + image.h (test image)
-  tools/convert_image_to_uint.py            PNG → 32×32 uint8 C array, for testing without the camera
-docs/                                       Project report and figures
+  train_prune_quantize.ipynb                Training, pruning and quantization (Colab)
+  model_full_int_quant.tflite               The int8 model we used
+  rock_paper/                               Arduino sketch, model.h (the model as a C array) and image.h (a test image)
+  tools/convert_image_to_uint.py            Turns a PNG into a 32×32 C array for testing without the camera
+docs/                                       Report and images
 ```
 
 ## Running it
 
-**Hardware:** Arduino Nano 33 BLE Sense; OV7670 camera wired as in the
-[Arduino_OV767X](https://github.com/arduino-libraries/Arduino_OV767X) docs (D0–D7, PCLK, XCLK, VSYNC, HREF).
+You need an Arduino Nano 33 BLE Sense and, for the second project, an OV7670 camera wired as shown in the
+[Arduino_OV767X](https://github.com/arduino-libraries/Arduino_OV767X) docs.
 
-**Keyword spotting:** open the public [Edge Impulse project](https://studio.edgeimpulse.com/public/653225/live),
-clone it, choose *Deployment → Arduino library*, add the ZIP in the Arduino IDE (*Sketch → Include Library →
-Add .ZIP Library*), then upload the sketch in `keyword-spotting/`.
+For keyword spotting, open our public [Edge Impulse project](https://studio.edgeimpulse.com/public/653225/live),
+clone it and export it as an Arduino library. Add the ZIP in the Arduino IDE with Sketch → Include Library →
+Add .ZIP Library, then upload the sketch in `keyword-spotting/`.
 
-**Gesture recognition:** install `Arduino_TensorFlowLite` and `Arduino_OV767X`, upload `gesture-recognition/rock_paper/`,
-open the serial monitor at 9600 baud and send `c` to capture and classify. To regenerate the model header:
+For rock, paper, scissors, install the `Arduino_TensorFlowLite` and `Arduino_OV767X` libraries, upload
+`gesture-recognition/rock_paper/`, open the serial monitor at 9600 baud and send `c`. If you retrain the model, you
+can make a new header with:
 
 ```bash
 xxd -i model_full_int_quant.tflite > rock_paper/model.h   # then rename the array to `model`
 ```
 
 <details>
-<summary>Troubleshooting: "No device found on ttyACM0" on Ubuntu</summary>
+<summary>If you get "No device found on ttyACM0" on Ubuntu</summary>
 
-- Double-tap RESET to enter the bootloader, then pick the port again.
-- `sudo usermod -a -G dialout $USER` and log in again.
-- `sudo systemctl stop ModemManager`: it grabs new serial devices and interrupts uploads.
+- Press RESET twice to enter the bootloader, then select the port again.
+- Run `sudo usermod -a -G dialout $USER` and log in again.
+- Run `sudo systemctl stop ModemManager`, because it can grab the serial port during upload.
 </details>
 
 ## Team
 
-Alexis Gbeckor-Kove · **Thanh Phuc Tran**
+Alexis Gbeckor-Kove · Thanh Phuc Tran
